@@ -1,0 +1,123 @@
+Metadata-Version: 2.4
+Name: vdg-agent
+Version: 0.1.0
+Summary: Virtual Data Generator Agent — spec-driven synthetic data generation with streaming, deterministic seeds, and context-aware values.
+Author: B2B VDG Team
+License: Proprietary
+Project-URL: Documentation, docs/vdg-agent-prd.md
+Keywords: synthetic-data,mock-data,data-generation,ai-agent,testing
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: pydantic<3.0,>=2.6
+Requires-Dist: numpy>=1.26
+Requires-Dist: structlog>=24.1
+Requires-Dist: typer>=0.12
+Requires-Dist: diskcache>=5.6
+Requires-Dist: anthropic>=0.34
+Requires-Dist: pyyaml>=6.0
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
+Requires-Dist: pytest-cov>=5.0; extra == "dev"
+Requires-Dist: hypothesis>=6.100; extra == "dev"
+Requires-Dist: ruff>=0.5; extra == "dev"
+Requires-Dist: mypy>=1.10; extra == "dev"
+Requires-Dist: pandas>=2.2; extra == "dev"
+Requires-Dist: polars>=1.0; extra == "dev"
+
+# VDG Agent — Virtual Data Generator Agent
+
+명세 기반으로 **스트리밍·결정론·컨텍스트 인지** 가상 데이터셋을 생성하는 AI 에이전트.
+
+> 본 저장소는 MVP 스캐폴딩 단계입니다. 각 모듈은 docstring + stub 상태이며 구현은 후속 단계에서 진행됩니다.
+
+---
+
+## 1. What is VDG?
+
+VDG Agent는 사용자가 제공하는 **목적 / 용도 / 컬럼 정의 / 데이터 컨텍스트 / 행 수** 입력을 받아, 그 명세에 정확히 부합하는 가상 데이터셋을 **CSV(RFC 4180)** 또는 **Markdown 표(GFM)** 로 출력합니다.
+
+- **Streaming-first** — 1,000만 행 생성 시에도 RAM ≤ 1GB 유지 (NFR-003).
+- **Deterministic** — 동일 시드 + 입력 → 동일 출력 (FR-008, KPI-005).
+- **Context-aware** — 도메인/언어 컨텍스트를 룰 + LLM 하이브리드로 반영 (FR-003).
+- **Synthetic-labeled** — 모든 출력에 `synthetic: true` 메타데이터 (SEC-003).
+
+## 2. Documents
+
+설계 문서는 `docs/`에 있습니다.
+
+| 문서 | 내용 |
+|---|---|
+| [PRD](docs/vdg-agent-prd.md) | 제품 요구사항 정의서 |
+| [User Scenarios](docs/vdg-agent-user-scenarios.md) | 7개 주요 사용 시나리오 |
+| [Requirements Checklist](docs/vdg-agent-requirements-checklist.md) | 요구사항 ID 추적표 + DoD |
+| [Validation Checklist](docs/vdg-agent-validation-checklist.md) | PRD 품질 검증 체크리스트 |
+| [Implementation Notes](docs/vdg-agent-implementation-notes.md) | 아키텍처·기술 스택·구현 가이드 |
+
+## 3. Quick Start (구현 후)
+
+```bash
+# Install
+pip install -e ".[dev]"
+
+# Validate a spec
+vdg validate examples/sales_spec.yaml
+
+# Preview 20 rows
+vdg preview examples/sales_spec.yaml
+
+# Generate the full dataset
+vdg generate examples/sales_spec.yaml -o out/
+
+# Resume an interrupted run
+vdg resume <run_id>
+```
+
+## 4. Project Structure
+
+```
+b2b-vdg-agent/
+├── pyproject.toml            # Packaging + tool config
+├── requirements.txt          # Runtime deps (pip-compatible mirror)
+├── requirements-dev.txt      # Dev / test deps
+├── .env.example              # Secret template
+├── docs/                     # PRD + 4 supporting docs
+└── src/vdg/                  # Package
+    ├── cli.py                # Typer entry point
+    ├── schemas/              # Pydantic models (input / column / metadata)
+    ├── validators/           # 3-layer validation + PII filter
+    ├── engine/               # Rule + Context + LLM + Seed
+    ├── streaming/            # Generator + Chunker + Checkpoint
+    ├── formatters/           # CSV + Markdown
+    ├── preview/              # 20-row preview service
+    ├── metadata/             # Output metadata recorder
+    └── observability/        # structlog + audit
+```
+
+자세한 컴포넌트 책임은 [Implementation Notes §2.2](docs/vdg-agent-implementation-notes.md)를 참조하세요.
+
+## 5. Status
+
+| Phase | Description | Status |
+|---|---|---|
+| Phase 1 | 요구사항 정의 (PRD 5종) | ✅ Done |
+| **Phase 2** | **MVP 프로토타입 (FR-001 ~ FR-009)** | **🟡 Scaffolding** |
+| Phase 3 | 컨텍스트 인지 강화 (LLM 연계) | Planned |
+| Phase 4 | 대용량/스트리밍 강화 (FR-011, resume) | Planned |
+| Phase 5 | 내부 파일럿 | Planned |
+
+## 6. Security & Compliance
+
+- **PII**: 입력/출력 양단 PII 필터 (SEC-002, NFR-005).
+- **Synthetic 라벨**: 모든 산출물 메타데이터에 `synthetic: true` (SEC-003).
+- **Audit**: 호출자·시점·시드·행 수 감사 로그 (SEC-004).
+- **Secrets**: `.env` 또는 Secrets Manager 사용. 코드 저장 금지 (SEC-005).
+
+## 7. Out of Scope
+
+다음은 VDG의 범위가 아닙니다 (PRD §4.2).
+
+- DB Insert / Write 도구
+- ETL 파이프라인 통합
+- 운영 데이터 추출·익명화
+- BI 대시보드 / 시각화
+- 데이터 거버넌스 / 품질 모니터링

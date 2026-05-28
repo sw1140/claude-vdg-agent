@@ -1,0 +1,36 @@
+purpose: "100K-row retail sales mock for analytics integration testing"
+usage: "Validate aggregation pipelines, BI dashboards, and partitioning logic"
+column_count: 5
+column_definitions:
+  - name: order_id
+    dtype: integer
+    min_value: 1
+    max_value: 100000000
+
+  - name: customer_id
+    dtype: integer
+    min_value: 1
+    max_value: 500000
+
+  - name: region
+    dtype: categorical
+    categories: ["seoul", "gyeonggi", "busan", "incheon", "other"]
+    distribution:
+      seoul: 0.40
+      gyeonggi: 0.25
+      busan: 0.15
+      incheon: 0.10
+      other: 0.10
+
+  - name: order_amount
+    dtype: float
+    min_value: 1000.0
+    max_value: 5000000.0
+
+  - name: order_date
+    dtype: date
+
+data_context: "Korean retail sales for fiscal year 2024 — single transaction granularity, mid-tier B2C"
+row_count: 100000
+seed: 20260528
+output_format: csv

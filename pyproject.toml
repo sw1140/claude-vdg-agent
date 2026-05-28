@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vdg-agent"
+version = "0.1.0"
+description = "Virtual Data Generator Agent — spec-driven synthetic data generation with streaming, deterministic seeds, and context-aware values."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+authors = [{ name = "B2B VDG Team" }]
+keywords = ["synthetic-data", "mock-data", "data-generation", "ai-agent", "testing"]
+
+# Runtime dependencies (MVP scope: FR-001 ~ FR-010, NFR-001 ~ NFR-007)
+# See docs/vdg-agent-implementation-notes.md §3 for rationale.
+dependencies = [
+    "pydantic>=2.6,<3.0",      # FR-001/002/007 — schema + validation
+    "numpy>=1.26",              # FR-008 — deterministic PCG64 RNG
+    "structlog>=24.1",          # NFR-008 — structured JSON logging
+    "typer>=0.12",              # FR-001, UX-001 — CLI entry point
+    "diskcache>=5.6",           # R-001 mitigation — LLM response cache
+    "anthropic>=0.34",          # FR-003 — Claude API for context engine
+    "pyyaml>=6.0",              # FR-001 — YAML input spec parsing
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "hypothesis>=6.100",        # property-based tests for KPI-005 (reproducibility)
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "pandas>=2.2",              # NFR-007 compatibility regression
+    "polars>=1.0",              # NFR-007 compatibility regression
+]
+
+[project.scripts]
+# Entry point: `vdg <command>` after `pip install -e .`
+vdg = "vdg.cli:app"
+
+[project.urls]
+Documentation = "docs/vdg-agent-prd.md"
+
+# ---------------------------------------------------------------------------
+# Tooling configuration
+# ---------------------------------------------------------------------------
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "unit: fast unit tests",
+    "property: hypothesis property-based tests (reproducibility, distribution)",
+    "integration: end-to-end scenarios (SC-001/002/003)",
+    "slow: load tests (excluded by default)",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["vdg"]
+mypy_path = "src"

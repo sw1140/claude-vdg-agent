@@ -1,0 +1,20 @@
+purpose: "test_customer_data"
+usage: "SQL 분석 모델 테스트를 위한 10만 건 가상 고객 데이터"
+column_count: 3
+data_context: "신규 가입자 및 상태 정보"
+row_count: 100000
+column_definitions:
+  - name: "user_id"
+    dtype: "integer"
+    min_value: 1000000
+    max_value: 9999999
+  - name: "signup_date"
+    dtype: "datetime"
+    min_value: 1735689600
+    max_value: 1779840000
+  - name: "status"
+    dtype: "string"
+    distribution:
+      "ACTIVE": 0.6
+      "INACTIVE": 0.3
+      "SUSPENDED": 0.1

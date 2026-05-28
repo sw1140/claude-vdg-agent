@@ -1,0 +1,97 @@
+{
+  "vdg_version": "0.1.0",
+  "generated_at": "2026-05-27T09:32:54.032261Z",
+  "seed": 20260527,
+  "row_count": 100,
+  "column_count": 4,
+  "output_format": "csv",
+  "synthetic": true,
+  "chunks": [],
+  "input_spec": {
+    "purpose": "Retail sales SQL model unit test",
+    "usage": "Validate aggregation queries against synthetic data",
+    "column_count": 4,
+    "column_definitions": [
+      {
+        "name": "order_id",
+        "dtype": "integer",
+        "min_value": 1,
+        "max_value": 1000000,
+        "min_length": null,
+        "max_length": null,
+        "pattern": null,
+        "categories": null,
+        "distribution": null,
+        "references": null,
+        "monotonic": null,
+        "examples": null,
+        "nullable": true,
+        "nullable_ratio": 0.0
+      },
+      {
+        "name": "customer_id",
+        "dtype": "integer",
+        "min_value": 1,
+        "max_value": 100000,
+        "min_length": null,
+        "max_length": null,
+        "pattern": null,
+        "categories": null,
+        "distribution": null,
+        "references": null,
+        "monotonic": null,
+        "examples": null,
+        "nullable": true,
+        "nullable_ratio": 0.0
+      },
+      {
+        "name": "region",
+        "dtype": "categorical",
+        "min_value": null,
+        "max_value": null,
+        "min_length": null,
+        "max_length": null,
+        "pattern": null,
+        "categories": [
+          "seoul",
+          "gyeonggi",
+          "busan",
+          "other"
+        ],
+        "distribution": {
+          "seoul": 0.4,
+          "gyeonggi": 0.3,
+          "busan": 0.1,
+          "other": 0.2
+        },
+        "references": null,
+        "monotonic": null,
+        "examples": null,
+        "nullable": true,
+        "nullable_ratio": 0.0
+      },
+      {
+        "name": "order_amount",
+        "dtype": "float",
+        "min_value": 1000.0,
+        "max_value": 1000000.0,
+        "min_length": null,
+        "max_length": null,
+        "pattern": null,
+        "categories": null,
+        "distribution": null,
+        "references": null,
+        "monotonic": null,
+        "examples": null,
+        "nullable": true,
+        "nullable_ratio": 0.0
+      }
+    ],
+    "data_context": "Korean retail sales for 2024 — single transaction granularity",
+    "row_count": 100,
+    "seed": 20260527,
+    "output_format": "csv",
+    "chunk_size": null
+  },
+  "duration_seconds": 0.055446
+}

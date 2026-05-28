@@ -1,0 +1,28 @@
+purpose: "Retail sales SQL model unit test"
+usage: "Validate aggregation queries against synthetic data"
+column_count: 4
+column_definitions:
+  - name: order_id
+    dtype: integer
+    min_value: 1
+    max_value: 1000000
+  - name: customer_id
+    dtype: integer
+    min_value: 1
+    max_value: 100000
+  - name: region
+    dtype: categorical
+    categories: ["seoul", "gyeonggi", "busan", "other"]
+    distribution:
+      seoul: 0.40
+      gyeonggi: 0.30
+      busan: 0.10
+      other: 0.20
+  - name: order_amount
+    dtype: float
+    min_value: 1000.0
+    max_value: 1000000.0
+data_context: "Korean retail sales for 2024 — single transaction granularity"
+row_count: 100
+seed: 20260527
+output_format: csv

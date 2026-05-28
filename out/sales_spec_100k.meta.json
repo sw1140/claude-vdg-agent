@@ -1,0 +1,128 @@
+{
+  "vdg_version": "0.1.0",
+  "generated_at": "2026-05-28T02:29:46.783842Z",
+  "seed": 20260528,
+  "row_count": 100000,
+  "column_count": 5,
+  "output_format": "csv",
+  "synthetic": true,
+  "chunks": [
+    {
+      "part": 0,
+      "rows": 50000,
+      "path": "out\\sales_spec_100k.csv",
+      "sha256": "d3f4bf00d55c8abba54f40fe6c68b129ae186fe40ee5e08f10f7fc644f010a86"
+    },
+    {
+      "part": 1,
+      "rows": 50000,
+      "path": "out\\sales_spec_100k.csv",
+      "sha256": "b05875dc4abfa104935e3d6d810982f86d33a9eef11daac344deb14d5a2ae3c4"
+    }
+  ],
+  "input_spec": {
+    "purpose": "100K-row retail sales mock for analytics integration testing",
+    "usage": "Validate aggregation pipelines, BI dashboards, and partitioning logic",
+    "column_count": 5,
+    "column_definitions": [
+      {
+        "name": "order_id",
+        "dtype": "integer",
+        "min_value": 1,
+        "max_value": 100000000,
+        "min_length": null,
+        "max_length": null,
+        "pattern": null,
+        "categories": null,
+        "distribution": null,
+        "references": null,
+        "monotonic": null,
+        "examples": null,
+        "nullable": true,
+        "nullable_ratio": 0.0
+      },
+      {
+        "name": "customer_id",
+        "dtype": "integer",
+        "min_value": 1,
+        "max_value": 500000,
+        "min_length": null,
+        "max_length": null,
+        "pattern": null,
+        "categories": null,
+        "distribution": null,
+        "references": null,
+        "monotonic": null,
+        "examples": null,
+        "nullable": true,
+        "nullable_ratio": 0.0
+      },
+      {
+        "name": "region",
+        "dtype": "categorical",
+        "min_value": null,
+        "max_value": null,
+        "min_length": null,
+        "max_length": null,
+        "pattern": null,
+        "categories": [
+          "seoul",
+          "gyeonggi",
+          "busan",
+          "incheon",
+          "other"
+        ],
+        "distribution": {
+          "seoul": 0.4,
+          "gyeonggi": 0.25,
+          "busan": 0.15,
+          "incheon": 0.1,
+          "other": 0.1
+        },
+        "references": null,
+        "monotonic": null,
+        "examples": null,
+        "nullable": true,
+        "nullable_ratio": 0.0
+      },
+      {
+        "name": "order_amount",
+        "dtype": "float",
+        "min_value": 1000.0,
+        "max_value": 5000000.0,
+        "min_length": null,
+        "max_length": null,
+        "pattern": null,
+        "categories": null,
+        "distribution": null,
+        "references": null,
+        "monotonic": null,
+        "examples": null,
+        "nullable": true,
+        "nullable_ratio": 0.0
+      },
+      {
+        "name": "order_date",
+        "dtype": "date",
+        "min_value": null,
+        "max_value": null,
+        "min_length": null,
+        "max_length": null,
+        "pattern": null,
+        "categories": null,
+        "distribution": null,
+        "references": null,
+        "monotonic": null,
+        "examples": null,
+        "nullable": true,
+        "nullable_ratio": 0.0
+      }
+    ],
+    "data_context": "Korean retail sales for fiscal year 2024 — single transaction granularity, mid-tier B2C",
+    "row_count": 100000,
+    "seed": 20260528,
+    "output_format": "csv",
+    "chunk_size": null
+  },
+  "duration_seconds": 4.381646
+}

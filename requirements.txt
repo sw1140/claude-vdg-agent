@@ -1,0 +1,14 @@
+# VDG Agent — runtime dependencies (MVP)
+# Mirrors [project.dependencies] in pyproject.toml so CI / Docker / sandboxed
+# environments that prefer `pip install -r requirements.txt` stay in sync.
+#
+# Bump policy: keep upper bounds loose enough to allow patch/minor upgrades,
+# tight enough to avoid known-breaking majors (e.g. pydantic v3).
+
+pydantic>=2.6,<3.0
+numpy>=1.26
+structlog>=24.1
+typer>=0.12
+diskcache>=5.6
+anthropic>=0.34
+pyyaml>=6.0
