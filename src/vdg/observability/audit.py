@@ -195,6 +195,84 @@ class AuditLogger:
             caller=self._resolve_caller(caller),
         )
 
+    def record_cache_hit(
+        self,
+        *,
+        column: str,
+        dtype: str,
+        key_prefix: str,
+    ) -> None:
+        """Emit a ``cache.hit`` event when an LLM value is served from cache (R-001)."""
+        self._emit(
+            event="cache.hit",
+            column=column,
+            dtype=dtype,
+            key_prefix=key_prefix,
+        )
+
+    def record_cache_miss(
+        self,
+        *,
+        column: str,
+        dtype: str,
+        key_prefix: str,
+    ) -> None:
+        """Emit a ``cache.miss`` event when no cached LLM value exists (R-001)."""
+        self._emit(
+            event="cache.miss",
+            column=column,
+            dtype=dtype,
+            key_prefix=key_prefix,
+        )
+
+    def record_llm_fallback(
+        self,
+        *,
+        column: str,
+        error_type: str,
+        row_index: int | None = None,
+    ) -> None:
+        """Emit an ``llm.fallback`` event when LLM call fails and rule-based fallback is used."""
+        self._emit(
+            event="llm.fallback",
+            column=column,
+            error_type=error_type,
+            row_index=row_index,
+        )
+
+    def record_llm_call(
+        self,
+        *,
+        column: str,
+        batch_size: int,
+        input_tokens: int,
+        output_tokens: int,
+        model: str | None = None,
+        cache_hits_preceding: int = 0,
+    ) -> None:
+        """Emit an ``llm.call`` event recording real API usage for one batch.
+
+        Args:
+            column:               Column name being generated.
+            batch_size:           Number of values requested in this batch.
+            input_tokens:         Prompt tokens consumed (from ``message.usage``).
+            output_tokens:        Completion tokens produced (from ``message.usage``).
+            model:                Model ID used (e.g. ``"claude-sonnet-5"``).
+            cache_hits_preceding: Cache hits that occurred before this LLM call
+                                  within the same ``pre_generate_column`` invocation
+                                  (i.e. how many rows were served from cache before
+                                  this batch of misses triggered an API call).
+        """
+        self._emit(
+            event="llm.call",
+            column=column,
+            batch_size=batch_size,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            model=model,
+            cache_hits_preceding=cache_hits_preceding,
+        )
+
     # ------------------------------------------------------------------
     # internals
     # ------------------------------------------------------------------

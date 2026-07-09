@@ -12,7 +12,11 @@ pytestmark = pytest.mark.unit
 
 class TestColumnDataType:
     def test_supported_types(self) -> None:
-        expected = {"integer", "float", "string", "datetime", "date", "boolean", "categorical"}
+        # FR-002: 기본 7종 + 확장 3종(faker, month_key, conditional_numeric) = 10종
+        expected = {
+            "integer", "float", "string", "datetime", "date", "boolean", "categorical",
+            "faker", "month_key", "conditional_numeric",
+        }
         assert {dt.value for dt in ColumnDataType} == expected
 
 

@@ -1,0 +1,24 @@
+services:
+  vdg-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: vdg-agent:latest
+    container_name: vdg-agent
+    ports:
+      - "8501:8501"
+    volumes:
+      # Generated files are written here; accessible on the host machine
+      - ./out:/app/out
+    environment:
+      # Anthropic API key for LLM-assisted generation (Phase 3)
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      # Redirect audit log to a file inside the container
+      - VDG_AUDIT_LOG=/app/out/audit.jsonl
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s

@@ -234,15 +234,22 @@ class PIIFilter:
     def _scan_column(
         self, col: ColumnSpec, idx: int
     ) -> list[tuple[str, list[PIIMatch]]]:
-        """Scan a column's example values when present. Returns matched locations."""
+        """Scan a column's llm_hint and example values. Returns matched locations."""
         out: list[tuple[str, list[PIIMatch]]] = []
+
+        # llm_hint is a free-form text field treated at the same PII level as
+        # purpose/usage/data_context (SEC-002). Scan it regardless of dtype.
+        if col.llm_hint:
+            matches = self.scan(col.llm_hint)
+            if matches:
+                out.append((f"column_definitions.{idx}.llm_hint", matches))
+
+        # examples: only string-like columns can carry string PII; for numeric /
+        # categorical columns, an "example" that looks like an email would already
+        # fail schema validation, so this is defence in depth.
         if not col.examples:
             return out
 
-        # Only string-like columns can carry string PII in examples; for
-        # numeric / categorical columns, an "example" that looks like an
-        # email would already fail schema validation, so this is defence
-        # in depth.
         check = col.dtype in {
             ColumnDataType.STRING,
             ColumnDataType.CATEGORICAL,

@@ -1,5 +1,10 @@
 """MetadataRecorder — builds and persists OutputMetadata (FR-006, SEC-003).
 
+Q-002 OPEN: 산출물 보관 기간/삭제 정책 대기 (보안·플랫폼 팀 합의 필요)
+  잠정 방침: VDG 도구는 파일 생성만 담당하며 삭제·보관 정책을 강제하지 않음.
+             운영 인프라(스토리지 TTL, 아카이브 정책)에 위임.
+  결정 완료 시: lifecycle_policy() 메서드를 추가해 만료된 파일 삭제를 지원할 것.
+
 Lifecycle::
 
     recorder = MetadataRecorder(vdg_version="0.1.0")

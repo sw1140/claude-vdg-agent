@@ -5,3 +5,8 @@
 dist/
 build/
 .DS_Store
+.vdg_cache/
+__pycache__/
+*.pyc
+out/
+.streamlit/secrets.toml

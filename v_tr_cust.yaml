@@ -1,0 +1,21 @@
+# my_custom_data.yaml
+purpose: "테스트를 위한 커스텀 데이터 생성" # 무엇을 위한 데이터셋인지 작성
+usage: "로컬 환경에서의 데이터 파이프라인 검증" # 어디에 쓸 것인지 작성
+column_count: 3 # 아래 column_definitions에 정의된 컬럼의 총 개수와 정확히 일치해야 함
+data_context: "한국 거주 20~30대 남녀의 서비스 가입 정보" # 도메인, 언어, 시간 범위 등 데이터의 맥락 작성
+row_count: 50000 # 생성할 가상 데이터의 총 행 수
+
+column_definitions: # 최소 1개 이상 작성 필요
+  - name: "user_id"
+    dtype: "integer"
+    min_value: 10000
+    max_value: 99999
+  
+  - name: "signup_date"
+    dtype: "date"
+    min_value: "2024-01-01"
+    max_value: "2024-12-31"
+
+  - name: "membership_grade"
+    dtype: "categorical"
+    categories: ["VIP", "GOLD", "SILVER", "NORMAL"]

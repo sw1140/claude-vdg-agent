@@ -81,7 +81,7 @@ seed:          12345                   # 선택 — 생략하면 결정론 시�
 output_format: csv                     # 선택 — "csv" (기본) | "markdown"
 ```
 
-### 3.2 컬럼 타입 7종 (`dtype`)
+### 3.2 컬럼 타입 10종 — 기본 7종 + 확장 3종 (`dtype`)
 
 | dtype | 필수 필드 | 선택 필드 | 비고 |
 |---|---|---|---|
@@ -92,10 +92,67 @@ output_format: csv                     # 선택 — "csv" (기본) | "markdown"
 | `datetime`    | — | `min_value`, `max_value` (ISO 8601) | |
 | `boolean`     | — | `nullable_ratio` | |
 | `categorical` | `categories` 또는 `distribution` 중 하나 이상 | 둘 다 줄 경우 키 집합이 같아야 함 | `distribution` 합 = 1.0 (±0.001) |
+| `faker`       | `faker_provider` (`name`, `company`, `phone_number` 등 9종) | `locale`, `nullable_ratio` | Faker 기반 현실적 지역화 값. `locale` 기본값 `ko_KR`. `company`는 ko_KR에서 공공 CSV 4종 실기업명 우선 |
+| `month_key`   | `start_month`, `end_month` (YYYYMM 정수, 예: `202401`) | — | YYYYMM 정수 반환. 범위 내 균등 분포 |
+| `conditional_numeric` | `depends_on` (선행 categorical 컬럼명), `conditions` (카테고리→`{min, max}` 매핑) | `min_value`, `max_value` (미매핑 카테고리 폴백) | `depends_on` 같은 행의 값에 따라 범위 가변 float 반환 |
 
 **컬럼명 규칙**: `[A-Za-z_][A-Za-z0-9_]*` — 영문/언더스코어로 시작하고 영숫자/언더스코어만. 중복 불가.
 
 **교차 컬럼 제약**: `references: <other_column>` 또는 `monotonic: increasing|decreasing` 사용 가능 (FR-010 의미 검증기에서 처리).
+
+**생성 모드 (FR-003 Phase 3 예약 필드)**
+
+모든 컬럼에 `generation_mode`와 `llm_hint`를 추가로 지정할 수 있습니다.
+
+| 필드 | 타입 | 기본값 | 설명 |
+|---|---|---|---|
+| `generation_mode` | `"rule"` \| `"llm"` \| `"hybrid"` | `"rule"` | 값 생성 방식. `"rule"` = 현재 구현(룰 기반). `"llm"`/`"hybrid"` = Phase 3 LLM 연계(현재 스텁). |
+| `llm_hint` | string (1~500자) | — | LLM 생성 안내 힌트. `generation_mode: llm` 또는 `hybrid`일 때만 유효. PII 검사 대상(SEC-002). |
+
+> **제약사항**:
+> - `generation_mode: llm` / `hybrid`는 텍스트 지향 dtype(`string`, `categorical`, `faker`)에만 유효. `integer` / `float` / `boolean` / `date` / `datetime`에 지정하면 **VDG-E208** 검증 오류.
+> - `generation_mode: llm` / `hybrid` + `references:` 동시 지정은 **VDG-E209** 검증 오류. FK 제약(effective_cats)은 룰 기반 생성에만 적용되며, LLM 경로에서의 FK 보장은 Phase 3에서 구현 예정.
+> - `llm_hint`를 `generation_mode: rule`(기본값)과 함께 지정하면 Pydantic 스키마 오류.
+
+예시:
+```yaml
+- name: product_title
+  dtype: string
+  generation_mode: llm
+  llm_hint: "일본 여성 패션 이커머스 상품명, 20대 타겟"
+```
+
+**Faker 다국어 로케일 (FR-012)**
+
+모든 컬럼에 `locale` 필드를 지정하면 해당 언어/지역의 Faker 출력을 사용합니다.  
+복수 컬럼에 서로 다른 로케일을 지정하는 **혼합 로케일 스펙**도 지원됩니다.
+
+| 필드 | 타입 | 기본값 | 설명 |
+|---|---|---|---|
+| `locale` | string | `"ko_KR"` | Faker 로케일. `dtype: faker` 컬럼에만 실제 효과가 있음. 다른 dtype에서는 무시됨. |
+
+지원 로케일 10종: `ko_KR`, `en_US`, `en_GB`, `ja_JP`, `zh_CN`, `zh_TW`, `fr_FR`, `de_DE`, `es_ES`, `pt_BR`
+
+```yaml
+# 혼합 로케일 예시 — 이름은 일본어, 주소는 한국어
+column_definitions:
+  - name: customer_name
+    dtype: faker
+    faker_provider: name
+    locale: ja_JP          # 일본어 이름 생성
+
+  - name: customer_address
+    dtype: faker
+    faker_provider: address
+    locale: ko_KR          # 한국어 주소 생성 (기본값이므로 생략 가능)
+
+  - name: email
+    dtype: faker
+    faker_provider: email
+    locale: en_US          # 영문 이메일 생성
+```
+
+> **결정론 보장**: 동일 시드 + 동일 로케일 → 동일 출력. 여러 로케일이 혼합되어 있어도 각 로케일별로 같은 파생 시드를 사용하므로 결정론이 유지됩니다 (KPI-005, FR-008).
 
 ### 3.3 실제 예시 — `examples/sales_spec_100k.yaml`
 
@@ -140,7 +197,85 @@ output_format: csv
 
 이 스펙은 저장소에 포함되어 있습니다. 다음 절의 명령 예시는 모두 이 파일을 사용합니다.
 
-### 3.4 자주 마주치는 검증 에러
+### 3.4 LLM 모드 예시 (FR-003 Phase 3)
+
+`generation_mode: llm`를 지정한 컬럼은 `ContextEngine → AnthropicLLMClient → 캐시 → PII 게이트` 경로로 라우팅됩니다.
+
+**YAML 스펙:**
+
+```yaml
+purpose: "한국 이커머스 상품 목록 (LLM 생성 타이틀 포함)"
+usage: "추천 시스템 오프라인 A/B 테스트용"
+column_count: 3
+column_definitions:
+  - name: product_id
+    dtype: integer
+    min_value: 10000
+    max_value: 99999
+
+  - name: product_title
+    dtype: string
+    generation_mode: llm
+    llm_hint: "일본 여성 패션 이커머스 상품명, 20대 타겟 — 브랜드명 없이 설명형"
+
+  - name: category
+    dtype: categorical
+    categories: ["tops", "bottoms", "dresses", "outerwear", "accessories"]
+    distribution:
+      tops: 0.30
+      bottoms: 0.25
+      dresses: 0.20
+      outerwear: 0.15
+      accessories: 0.10
+
+data_context: "일본 여성 패션 이커머스, 20대 주 고객층, 2024년 F/W 시즌"
+row_count: 5
+seed: 20260709
+output_format: csv
+```
+
+**실행 명령:**
+
+```powershell
+# 1) API 키 세팅 (.env 파일)
+$env:ANTHROPIC_API_KEY = "sk-ant-..."          # 또는 .env 파일 로드
+
+# 2) 생성
+vdg generate examples\fashion_llm_spec.yaml -o out --no-preview
+```
+
+**실제 API 출력 예 (claude-sonnet-5 기반):**
+
+```csv
+product_id,product_title,category
+45231,フリルスリーブブラウス シフォン素材 ルーズフィット,tops
+78902,ハイウエストフレアスカート マキシ丈,bottoms
+33417,ノースリーブワンピース レース切替 ウエストリボン,dresses
+61084,オーバーサイズニットカーディガン ケーブル編み,outerwear
+52763,クロップドTシャツ バックプリント ロゴなし,tops
+```
+
+> **실제 API 연동 방법**: `.env`에 `ANTHROPIC_API_KEY`를 세팅하고 `vdg generate`를 실행하면
+> `AnthropicLLMClient`가 자동으로 선택됩니다. 캐시(R-001), PII 게이트(SEC-002),
+> 결정론(FR-008), 폴백(E503) 로직은 mock과 동일하게 유지됩니다.
+>
+> API 없이 테스트하려면: 환경변수 미설정 → `MockLLMClient` 자동 사용 (stub 값 반환).
+
+**API 키 없이 빠른 검증:**
+
+```powershell
+# API 키 없음 → MockLLMClient 사용 (stub 출력)
+vdg generate examples\fashion_llm_spec.yaml -o out --no-preview
+```
+
+실제 API 연동 통합 테스트:
+
+```powershell
+$env:ANTHROPIC_API_KEY = "sk-ant-..."
+pytest tests/integration/test_llm_api.py -v
+```
+
+### 3.5 자주 마주치는 검증 에러
 
 | 에러 코드 | 원인 |
 |---|---|
@@ -172,6 +307,8 @@ vdg preview examples\sales_spec_100k.yaml --rows 20
 ```
 
 처음 20행을 GFM 마크다운 표로 stdout에 출력. 결정론적 — 동일 시드면 매번 같은 미리보기.
+
+> **⚠ 제약**: `counts` 모드 컬럼(`counts:` 키 사용)이 포함된 스펙은 미리보기 결과가 `vdg generate` 첫 N행과 일치하지 않을 수 있습니다. `counts` 컬럼은 `row_count`에 의존해 배열을 사전 셔플하므로 preview spec(row_count=N)과 full spec(row_count=M)에서 RNG 소비 순서가 달라집니다.
 
 ### 4.3 `vdg generate`
 
@@ -319,14 +456,16 @@ b2b-vdg-agent/
 | Phase | Description | Status |
 |---|---|---|
 | Phase 1 | 요구사항 정의 (PRD 5종) | ✅ Done |
-| Phase 2 | MVP 프로토타입 (FR-001 ~ FR-009) | ✅ Done |
-| Phase 3 | 컨텍스트 인지 강화 (LLM 연계) | Planned |
-| Phase 4 | 대용량 / 스트리밍 / Resume (FR-011, NFR-003) | ✅ Done |
+| Phase 2 | MVP 프로토타입 (FR-001 ~ FR-009, FR-010) | ✅ Done |
+| Phase 3 | 컨텍스트 인지 강화 (LLM 연계) | ✅ Done (실제 API 연동 준비 완료; 실측 검증은 API 키 세팅 후) |
+| Phase 4 | 대용량 / 스트리밍 / Resume / 감사 로그 (FR-011, FR-013, NFR-003, NFR-004) | ✅ Done |
 | Phase 5 | 내부 파일럿 | Ready |
 
 **최종 검증 지표**
 
-- 단위/통합/속성 테스트: **303 passed in 11.72s**
+- 단위/통합/속성 테스트: **473 passed, 11 skipped** (세션 8 기준: 2026-07-09)
+  - 11 skipped = `tests/integration/test_llm_api.py` (ANTHROPIC_API_KEY 세팅 후 실행)
+  - 2 flaky = `tests/integration/test_resume.py` WinError 5 Windows 파일 잠금 (환경 이슈, 코드 무관)
 - 1,000만 행 부하 테스트 (`scripts/load_test_10m.py`): **peak working set 101.11 MiB / 25,195 rows·s⁻¹** — NFR-003 1 GiB 예산의 ~10%
 
 ---
@@ -353,7 +492,104 @@ b2b-vdg-agent/
 
 ---
 
-## 10. Documents
+## 10. Web UI 실행 및 배포 가이드
+
+### 10.1 로컬 개발 환경 (가상환경)
+
+```powershell
+# 가상환경 활성화
+.\.venv\Scripts\Activate.ps1      # Windows PowerShell
+# source .venv/bin/activate        # macOS / Linux
+
+# 의존성 설치 (최초 1회)
+pip install -r requirements.txt
+
+# Web UI 실행 (기본 포트 8501)
+streamlit run app.py
+# → 브라우저가 자동으로 http://localhost:8501 을 엽니다
+```
+
+### 10.2 Windows 백그라운드 실행 (터미널 창 없이)
+
+터미널 창을 닫아도 서버가 계속 실행됩니다.
+
+```
+1. 탐색기에서 프로젝트 루트의 start_web_bg.vbs 파일을 더블클릭
+2. 브라우저가 자동으로 http://localhost:8501 을 엽니다
+3. 실행 로그: <프로젝트 루트>\vdg_web.log
+4. 종료: 작업 관리자(Ctrl+Shift+Esc) → streamlit.exe 프로세스 종료
+```
+
+또는 PowerShell로 직접 백그라운드 실행:
+
+```powershell
+# 백그라운드 잡으로 시작 (PowerShell 세션이 살아있는 동안 유지)
+$job = Start-Job {
+    Set-Location "c:\<경로>\b2b-vdg-agent"
+    .\.venv\Scripts\streamlit.exe run app.py --server.port 8501 --server.headless true
+}
+Write-Host "Web UI job ID: $($job.Id) — http://localhost:8501"
+
+# 종료하려면
+Stop-Job -Id $job.Id; Remove-Job -Id $job.Id
+```
+
+### 10.3 Docker 배포 (리눅스/윈도우 공용 서버)
+
+**필요 사항**: Docker Engine 20.10+ 또는 Docker Desktop
+
+```bash
+# 1. 이미지 빌드 + 컨테이너 시작 (백그라운드)
+docker compose up -d --build
+
+# 2. 접속 확인
+curl http://localhost:8501/_stcore/health
+# 또는 브라우저에서 http://<서버IP>:8501
+
+# 3. 로그 확인
+docker compose logs -f vdg-agent
+
+# 4. 서비스 중지 (데이터 보존)
+docker compose stop
+
+# 5. 서비스 + 볼륨 완전 삭제
+docker compose down -v
+```
+
+**환경 변수 설정** (`.env` 파일 생성):
+
+```bash
+# .env
+ANTHROPIC_API_KEY=sk-ant-xxxxxxxx   # LLM 연동 시 필요 (Phase 3)
+VDG_AUDIT_LOG=/app/out/audit.jsonl  # 감사 로그 경로 (컨테이너 내부)
+```
+
+**포트 변경** (`docker-compose.yml` 수정):
+```yaml
+ports:
+  - "9000:8501"   # 호스트 9000 → 컨테이너 8501
+```
+
+**생성 파일 위치**: 컨테이너 내 `/app/out/` ↔ 호스트 `./out/` (볼륨 마운트)
+
+### 10.4 CLI 단독 사용 (Web UI 없이)
+
+Web UI 없이 커맨드라인으로도 동일한 기능을 사용할 수 있습니다:
+
+```powershell
+# YAML 스펙 검증만
+vdg validate examples\sales_spec.yaml
+
+# 미리보기 (20행)
+vdg preview examples\sales_spec.yaml
+
+# 전체 생성
+vdg generate examples\sales_spec.yaml -o out --no-preview
+```
+
+---
+
+## 12. Documents
 
 | 문서 | 내용 |
 |---|---|

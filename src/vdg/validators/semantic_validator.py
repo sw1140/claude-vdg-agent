@@ -25,7 +25,7 @@ from typing import Any
 
 from vdg.errors import ErrorCode, FieldError
 from vdg.errors import ValidationError as VDGValidationError
-from vdg.schemas.column_spec import ColumnDataType, ColumnSpec
+from vdg.schemas.column_spec import LLM_INCOMPATIBLE_DTYPES, ColumnDataType, ColumnSpec
 from vdg.schemas.input_spec import InputSpec
 
 _ORDERABLE_DTYPES = {
@@ -50,6 +50,9 @@ class SemanticValidator:
         errors.extend(self._check_references(spec))
         errors.extend(self._check_monotonic(spec))
         errors.extend(self._check_examples(spec))
+        errors.extend(self._check_counts(spec))
+        errors.extend(self._check_conditional_numeric(spec))
+        errors.extend(self._check_generation_mode(spec))
 
         if errors:
             primary_code = errors[0].code
@@ -228,6 +231,128 @@ class SemanticValidator:
                             ),
                         )
                     )
+        return errors
+
+    # ------------------------------------------------------------------
+    # counts — exact per-category row allocation
+    # ------------------------------------------------------------------
+
+    def _check_conditional_numeric(self, spec: InputSpec) -> Iterable[FieldError]:
+        """Verify that conditional_numeric columns reference a valid categorical column
+        defined *before* them, and that condition keys are present in that column."""
+        from vdg.schemas.column_spec import ColumnDataType as CDT
+
+        errors: list[FieldError] = []
+        seen: dict[str, ColumnSpec] = {}
+
+        for idx, col in enumerate(spec.column_definitions):
+            if col.dtype != CDT.CONDITIONAL_NUMERIC:
+                seen[col.name] = col
+                continue
+
+            loc = ("column_definitions", idx, "depends_on")
+
+            if not col.depends_on or col.depends_on not in seen:
+                errors.append(FieldError(
+                    loc=loc,
+                    code=ErrorCode.REFERENCE_NOT_FOUND,
+                    message=(
+                        f"column '{col.name}': depends_on '{col.depends_on}' is not found "
+                        "or is defined after this column"
+                    ),
+                ))
+                seen[col.name] = col
+                continue
+
+            ref = seen[col.depends_on]
+            if ref.dtype != CDT.CATEGORICAL:
+                errors.append(FieldError(
+                    loc=loc,
+                    code=ErrorCode.REFERENCE_TYPE_MISMATCH,
+                    message=(
+                        f"column '{col.name}': depends_on '{col.depends_on}' is "
+                        f"{ref.dtype.value}, but conditional_numeric requires categorical"
+                    ),
+                ))
+
+            seen[col.name] = col
+        return errors
+
+    def _check_counts(self, spec: InputSpec) -> Iterable[FieldError]:
+        """Verify sum(counts.values()) == spec.row_count for every counts column."""
+        errors: list[FieldError] = []
+        for idx, col in enumerate(spec.column_definitions):
+            if col.counts is None:
+                continue
+            total = sum(col.counts.values())
+            if total != spec.row_count:
+                errors.append(
+                    FieldError(
+                        loc=("column_definitions", idx, "counts"),
+                        code=ErrorCode.COUNTS_SUM_MISMATCH,
+                        message=(
+                            f"column '{col.name}': sum of counts ({total:,}) "
+                            f"must equal row_count ({spec.row_count:,})"
+                        ),
+                    )
+                )
+        return errors
+
+    # ------------------------------------------------------------------
+    # generation_mode — LLM/hybrid mode semantic constraints (FR-003)
+    # ------------------------------------------------------------------
+
+    def _check_generation_mode(self, spec: InputSpec) -> Iterable[FieldError]:
+        """Check generation_mode compatibility.
+
+        Two rules (Phase 2 — schema/validation layer only):
+        1. VDG-E208: llm/hybrid mode + non-text dtype is semantically invalid.
+           LLM text generation cannot produce structured numeric/boolean/date values.
+        2. VDG-E209: llm/hybrid mode + references is not supported in Phase 2.
+           FK enforcement (effective_cats) applies only to rule-based generation;
+           LLM-generated values bypass this constraint until Phase 3 implements
+           llm_hint-aware FK validation in ContextEngine.
+        """
+        errors: list[FieldError] = []
+        for idx, col in enumerate(spec.column_definitions):
+            if col.generation_mode == "rule":
+                continue
+            loc_mode = ("column_definitions", idx, "generation_mode")
+
+            # Rule 1: dtype incompatibility (VDG-E208).
+            if col.dtype.value in LLM_INCOMPATIBLE_DTYPES:
+                errors.append(
+                    FieldError(
+                        loc=loc_mode,
+                        code=ErrorCode.GENERATION_MODE_DTYPE_INCOMPATIBLE,
+                        message=(
+                            f"column '{col.name}': generation_mode='{col.generation_mode}' "
+                            f"is only meaningful for text-oriented dtypes "
+                            f"(string, categorical, faker, month_key, conditional_numeric). "
+                            f"dtype='{col.dtype.value}' cannot be meaningfully guided by "
+                            "an LLM text hint — use generation_mode='rule' instead."
+                        ),
+                    )
+                )
+
+            # Rule 2: references conflict (VDG-E209).
+            if col.references is not None:
+                errors.append(
+                    FieldError(
+                        loc=loc_mode,
+                        code=ErrorCode.GENERATION_MODE_REFERENCE_CONFLICT,
+                        message=(
+                            f"column '{col.name}': generation_mode='{col.generation_mode}' "
+                            f"combined with references='{col.references}' is not supported "
+                            "in Phase 2. FK enforcement (effective_cats) applies only to "
+                            "rule-based generation; LLM-generated values bypass this "
+                            "constraint until Phase 3 implements llm_hint-aware FK "
+                            "validation. Use generation_mode='rule' if FK enforcement is "
+                            "required now."
+                        ),
+                    )
+                )
+
         return errors
 
 

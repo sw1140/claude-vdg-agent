@@ -296,6 +296,14 @@ def cmd_preview(
         _print_error(exc)
         raise typer.Exit(2) from exc
 
+    # Q-004: counts 모드 컬럼이 있으면 미리보기 결과가 본 생성 첫 N행과 다를 수 있음을 경고.
+    # counts 컬럼은 row_count에 의존해 배열을 사전 셔플하므로 preview_spec(row_count=N)과
+    # full_spec(row_count=M)에서 RNG 소비 순서가 달라진다.
+    if any(col.counts is not None for col in input_spec.column_definitions):
+        typer.echo(
+            "⚠ 이 스펙은 counts 모드 컬럼을 포함하여 미리보기가 본 생성과 일치하지 않을 수 있습니다",
+            err=True,
+        )
     typer.echo(render_markdown_table(sample_rows))
 
 

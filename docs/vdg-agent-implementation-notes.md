@@ -113,6 +113,8 @@ VDG는 **메모리 한계와 무관하게** 무제한 행을 생성해야 한다
 
 ### 4.1 Pseudocode
 
+**구현 방식 (FR-011 확정 — 2026-07-08)**: 단일 파일 + 청크 단위 append. 초기 설계의 `_part_NNN.csv` 다중 파일 분할은 채택하지 않음. 단일 파일이 Pandas/Polars 직접 읽기에 유리하고 O(chunk_size) RAM 효율과 체크포인트 재개는 동일하게 달성됨.
+
 ```python
 def generate_rows(spec, seed):
     rng = numpy.random.default_rng(seed)
@@ -129,10 +131,12 @@ def write_csv_streaming(spec, seed, output_path, chunk_size=1_000_000):
         chunk = list(itertools.islice(rows, chunk_size))
         if not chunk:
             break
-        path = f"{output_path}_part_{part:03d}.csv"
-        with open(path, "w", newline="") as f:
+        # 단일 파일에 append (FR-011 채택 방식 — 다중 파일 분할 아님)
+        mode = "w" if part == 0 else "a"
+        with open(output_path, mode, newline="") as f:
             writer = csv.DictWriter(f, fieldnames=[c.name for c in spec.columns])
-            writer.writeheader()
+            if part == 0:
+                writer.writeheader()
             writer.writerows(chunk)
         record_checkpoint(part, len(chunk))   # for resume (NFR-004)
         part += 1
@@ -154,10 +158,10 @@ Markdown 표는 청크 분할 시 표 헤더가 분리되지 않도록 주의한
 
 - 시드 미지정 시 OS 엔트로피 기반 자동 생성 + 메타데이터 기록 (FR-006).
 - 자동 시드 정책: `int.from_bytes(os.urandom(8), "big")` (64-bit unsigned).
-- 미리보기와 본 생성의 시드 동기화 정책은 **Q-004**로 분류된 미해결 항목.
-  - 옵션 A: 동일 시드 → 미리보기 행이 본 생성의 첫 N행과 일치.
-  - 옵션 B: 미리보기 전용 시드 분리 → 본 생성 시드와 무관.
-  - 권장(잠정): 옵션 A. 사용자가 본 생성 결과 일부를 사전에 확인 가능.
+- 미리보기와 본 생성의 시드 동기화 정책: **Q-004 Resolved — 옵션 A 채택 (2026-07-08)**.
+  - 동일 시드 → 미리보기 행이 본 생성의 첫 N행과 바이트 단위 일치.
+  - 회귀 테스트: `tests/unit/test_generator.py::TestPreviewSeedSync` (2종, 모두 통과).
+  - 조건: `counts` 모드 컬럼 없음. `counts`는 `row_count`에 의존해 배열 사전 셔플 → preview와 generate의 RNG 시퀀스가 달라짐. `counts` 컬럼 포함 스펙은 미리보기 제공 불가로 UI에 안내 필요.
 
 ---
 
@@ -326,7 +330,25 @@ Markdown 표는 청크 분할 시 표 헤더가 분리되지 않도록 주의한
 ### 12.2 Tuning Levers
 
 - 청크 크기: 작을수록 RAM ↓, 큰 RAM 환경에서는 키워 I/O 횟수 ↓.
-- LLM 호출 batch size: 50 ~ 500 사이에서 컨텍스트별 튜닝.
+- **LLM 호출 batch size: 권장 기본값 200** (근거: `scripts/llm_batch_bench.py` mock 기반 시뮬레이션, 2026-07-09)
+
+  | 배치크기 | LLM호출(히트율 0%) | 총지연(s) | 처리량(행/s) | 한계 개선율 |
+  |---:|---:|---:|---:|---:|
+  | 50 | 200 | 210.0 | 47.6 | (기준) |
+  | 100 | 100 | 130.0 | 76.9 | 38.1% |
+  | **200** | **50** | **90.0** | **111.1** | **30.8%** |
+  | 300 | 34 | 77.2 | 129.5 | 14.2% ← 체감점 |
+  | 500 | 20 | 66.0 | 151.5 | 14.5% |
+
+  Mock 모델 파라미터: 고정 오버헤드 800ms/call, 값당 5ms  
+  배치크기 200은 최소 배치(50) 대비 57% 지연 감소 / 300 이후 한계 개선율 < 20% 수렴  
+  캐시 히트율 50% 시 batch=200 기준 총지연 45s (0% 히트 90s 대비 50% 추가 감소)
+
+  > **⚠ 실제 API 연동 후 재검증 필요**: 실제 Claude API의 고정 오버헤드와 토큰별 지연은
+  > mock과 다를 수 있다 (컨텍스트 윈도우 제한, 출력 가변성, 네트워크 지터).
+  > Phase 3 API 연동 시 100~300 범위에서 재측정할 것. 재측정 결과 기준 배치크기를 조정하고
+  > 이 표를 업데이트할 것.
+
 - 멀티프로세싱: 컬럼 간 독립이 보장되는 경우 컬럼 단위 병렬 (검토 필요).
 
 ### 12.3 Anti-pattern (피해야 할 패턴)
@@ -352,11 +374,11 @@ Markdown 표는 청크 분할 시 표 헤더가 분리되지 않도록 주의한
 
 | Item | Source | Action |
 |---|---|---|
-| LLM 백엔드 결정 | Q-001 | 플랫폼 팀과 합의 후 어댑터 작성 |
-| 산출물 보관 정책 | Q-002 | 보안·플랫폼 합의 후 라이프사이클 구현 |
-| 인증 방식 | Q-003 | 보안팀 결정 후 미들웨어 적용 |
-| 미리보기 ↔ 본 생성 시드 정책 | Q-004 | 코어 팀 결정 |
-| 컨텍스트 입력 최대 길이 | Q-005 | UX 팀 결정 후 입력 검증에 반영 |
+| LLM 백엔드 결정 | Q-001 | **Open** — 플랫폼 팀 합의 대기. 잠정: Anthropic API 직접 호출. `engine/context_engine.py` 어댑터 패턴으로 구현 → 추후 사내 게이트웨이로 교체 가능 |
+| 산출물 보관 정책 | Q-002 | **Open** — 보안·컴플라이언스 결정 대기. 잠정: VDG 도구는 파일 삭제 책임 없음. 운영 인프라 보존 정책에 위임 |
+| 인증 방식 | Q-003 | **Open** — 보안팀 결정 대기. 잠정: 내부망 제한 노출 + 리버스프록시 인증. `app.py`에 인증 미들웨어 훅 위치 표시됨 (Phase 5 전 확정 필요) |
+| 미리보기 ↔ 본 생성 시드 정책 | Q-004 | **Resolved** — 옵션 A 채택. 동일 시드 → preview 행 == generate 첫 N행. 회귀 테스트 통과 (2026-07-08) |
+| 컨텍스트 입력 최대 길이 | Q-005 | **Resolved** — 5000자 확정. `schemas/input_spec.py` `max_length=5000` (2026-07-08) |
 | LLM 사용 가능 가정 | A-002 | PoC로 비용·정확도 검증 |
 | 사내 스토리지 사용 가정 | A-003 | 운영팀 확인 |
 
