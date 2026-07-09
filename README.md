@@ -598,3 +598,4 @@ vdg generate examples\sales_spec.yaml -o out --no-preview
 | [Requirements Checklist](docs/vdg-agent-requirements-checklist.md) | 요구사항 ID 추적표 + DoD |
 | [Validation Checklist](docs/vdg-agent-validation-checklist.md) | PRD 품질 검증 체크리스트 |
 | [Implementation Notes](docs/vdg-agent-implementation-notes.md) | 아키텍처·기술 스택·구현 가이드 |
+
